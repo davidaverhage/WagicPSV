@@ -1,0 +1,47 @@
+name: build-vita-vpk
+
+on:
+  push:
+    branches: [ "main", "master" ]
+    tags: [ "v*" ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: vitasdk/vitasdk:latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            git cmake ninja-build pkg-config build-essential
+
+      - name: Build + install SDL2 (Vita)
+        env:
+          VITASDK: /usr/local/vitasdk
+        run: |
+          git clone --depth=1 https://github.com/libsdl-org/SDL.git /tmp/SDL
+          cmake -S /tmp/SDL -B /tmp/SDL/build \
+            -DCMAKE_TOOLCHAIN_FILE=${VITASDK}/share/vita.toolchain.cmake \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build /tmp/SDL/build
+          cmake --install /tmp/SDL/build
+
+      - name: Build VPK
+        env:
+          VITASDK: /usr/local/vitasdk
+        run: |
+          chmod +x scripts/build_vita.sh
+          ./scripts/build_vita.sh
+
+      - name: Upload VPK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wagic-vita-vpk
+          path: build-vita/*.vpk
